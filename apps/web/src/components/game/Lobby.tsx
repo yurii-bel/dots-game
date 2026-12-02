@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
+import { SignOutButton, UserButton } from "@clerk/nextjs";
 import { APP_NAME, PLACEMENT_GAMES } from "@dots/shared";
 import { ClassicalTitleBadge } from "@/components/game/ClassicalTitleBadge";
 import { DualDotSpinner } from "@/components/game/DualDotSpinner";
@@ -169,6 +169,15 @@ export function Lobby() {
               }}
             />
           </div>
+          <SignOutButton redirectUrl="/sign-in">
+            <button
+              type="button"
+              className="text-[11px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+              aria-label="Sign out to change account"
+            >
+              Sign out
+            </button>
+          </SignOutButton>
           {classicalLeaderboardVisible === false &&
           placementGamesLeft != null &&
           placementGamesLeft > 0 ? (
