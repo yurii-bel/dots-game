@@ -97,6 +97,41 @@ describe("buildTerritoryPaths (wall / wall-hyp / cell-set)", () => {
     expect(keys.has("2.5,2.5")).toBe(false);
   });
 
+  it("does not prefer a 3-stone live triangle over wall-hyp after red grounds", () => {
+    // Post-§8.4 board from media/red-grounding-wrong-blue-triangle.png:
+    // all reds capturedBy blue; only 3 live blues touch the cluster.
+    const width = 9;
+    const height = 9;
+    const cells: WireCell[] = Array.from({ length: width * height }, emptyCell);
+    const set = (x: number, y: number, cell: WireCell) => {
+      cells[(y - 1) * width + (x - 1)] = cell;
+    };
+
+    set(4, 2, wall("blue"));
+    set(3, 3, wall("blue"));
+    set(3, 4, wall("blue"));
+    set(5, 6, wall("blue"));
+
+    for (const [x, y] of [
+      [4, 4],
+      [5, 4],
+      [3, 5],
+      [5, 5],
+      [4, 6],
+      [4, 5],
+    ] as const) {
+      set(x, y, captured("red", "blue"));
+    }
+
+    const paths = buildTerritoryPaths({ width, height, cells });
+    expect(paths).toHaveLength(1);
+    expect(paths[0]!.color).toBe("blue");
+    expect(paths[0]!.interiorCount).toBe(6);
+    expect(paths[0]!.source).toBe("wall-hyp");
+    // Full perfect-fill outline — not the 3-vertex live triangle.
+    expect(paths[0]!.rings[0]!.length).toBeGreaterThan(3);
+  });
+
   it("size-sorts nested / multiple regions ascending (P1)", () => {
     const width = 9;
     const height = 5;

@@ -165,6 +165,51 @@ describe("declareLanding (§8.2–8.4)", () => {
     if (!second.ok) expect(second.error.code).toBe("GAME_NOT_IN_PROGRESS");
   });
 
+  it("when red grounds, blue captures every surroundable red stone (screenshot cluster)", () => {
+    // Geometry from media/red-grounding-wrong-blue-triangle.png (relative → mid-board).
+    const ox = 10;
+    const oy = 10;
+    const game = buildClassicGame({
+      currentPlayer: "red",
+      dots: [
+        { x: 3 + ox, y: 1 + oy, color: "blue" },
+        { x: 2 + ox, y: 2 + oy, color: "blue" },
+        { x: 2 + ox, y: 3 + oy, color: "blue" },
+        { x: 4 + ox, y: 5 + oy, color: "blue" },
+        { x: 3 + ox, y: 3 + oy, color: "red" },
+        { x: 4 + ox, y: 3 + oy, color: "red" },
+        { x: 2 + ox, y: 4 + oy, color: "red" },
+        { x: 4 + ox, y: 4 + oy, color: "red" },
+        { x: 3 + ox, y: 5 + oy, color: "red" },
+        { x: 3 + ox, y: 4 + oy, color: "red" },
+      ],
+    });
+
+    const redPts = [
+      [3, 3],
+      [4, 3],
+      [2, 4],
+      [4, 4],
+      [3, 5],
+      [3, 4],
+    ] as const;
+
+    expect(findSurroundableIndices(game.board, "red").length).toBe(6);
+
+    const result = declareLanding(game, { playerId: playerIdFor(game, "red") });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    for (const [x, y] of redPts) {
+      const cell = getCell(result.game.board, x + ox, y + oy);
+      expect(cell.disabled, `${x},${y}`).toBe(true);
+      expect(cell.capturedBy, `${x},${y}`).toBe("blue");
+    }
+    expect(result.game.scores.blue).toBe(6);
+    expect(result.game.scores.red).toBe(0);
+    expect(result.game.winner).toBe("blue");
+  });
+
   it("allows intentional floating gift when the lead still wins (§8.4 / training §1.8)", () => {
     // Blue already leads 3–0 via prior captures; leaves one mid-board stone ungrounded.
     const game = buildClassicGame({

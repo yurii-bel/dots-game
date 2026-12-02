@@ -232,15 +232,20 @@ export function buildTerritoryPaths(board: WireBoard): TerritoryPath[] {
         interiorCount: interiorIndices.length,
       } as const;
 
+      // Live walls only when they look like a real §5.6 chain (≥4). Sparse
+      // adjacent opponent stones after §8.4 (e.g. 3 blues) must not win over
+      // perfect-fill wall-hyp — that draws wrong triangles that miss interiors.
       const live = findClosedContours(engineBoard, color, interiorIndices);
-      const liveRings = ringsFromContour(
-        engineBoard,
-        live.indices,
-        interiorIndices,
-      );
-      if (liveRings) {
-        paths.push({ ...base, source: "wall", rings: liveRings });
-        continue;
+      if (live.indices.length >= 4) {
+        const liveRings = ringsFromContour(
+          engineBoard,
+          live.indices,
+          interiorIndices,
+        );
+        if (liveRings) {
+          paths.push({ ...base, source: "wall", rings: liveRings });
+          continue;
+        }
       }
 
       const hyp = findClosedContoursAfterPerfectFill(
