@@ -64,18 +64,30 @@ function SeatClock({
   );
 }
 
+type GameTimerProps = {
+  /** When set, bypasses the play store (spectate / tests). */
+  clocks?: GameClocks | null;
+  /** When set with `clocks`, controls live tick without store connection. */
+  running?: boolean;
+};
+
 /**
  * Option B dual clocks for the center header pill.
  * Interpolates from the last server snapshot between syncs.
  */
-export function GameTimer() {
-  const clocks = useGameStore((s) => s.clocks);
+export function GameTimer(props: GameTimerProps = {}) {
+  const storeClocks = useGameStore((s) => s.clocks);
   const finishedAt = useGameStore((s) => s.finishedAt);
   const connection = useGameStore((s) => s.connection);
+  const clocks = props.clocks !== undefined ? props.clocks : storeClocks;
   const [now, setNow] = useState(() => Date.now());
 
   const running =
-    connection === "playing" && finishedAt == null && clocks?.activeColor != null;
+    props.running !== undefined
+      ? props.running
+      : connection === "playing" &&
+        finishedAt == null &&
+        clocks?.activeColor != null;
 
   useEffect(() => {
     if (!running) return;

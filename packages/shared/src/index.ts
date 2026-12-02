@@ -52,7 +52,12 @@ export {
   type RecalculatePairResult,
 } from "./elo";
 
-export { APP_NAME, DEFAULT_BOARD_WIDTH, DEFAULT_BOARD_HEIGHT } from "./constants";
+export {
+  APP_NAME,
+  DEFAULT_BOARD_WIDTH,
+  DEFAULT_BOARD_HEIGHT,
+  LIVE_TOP_N,
+} from "./constants";
 
 export {
   TURN_BANK_MS,
@@ -107,6 +112,11 @@ export {
   GameLandingPayloadSchema,
   GameSyncPayloadSchema,
   GameLeavePayloadSchema,
+  SpectateListPayloadSchema,
+  SpectateJoinPayloadSchema,
+  SpectateLeavePayloadSchema,
+  LiveGameEntrySchema,
+  SpectateGamesPayloadSchema,
   MatchmakingFoundPayloadSchema,
   GameStartedPayloadSchema,
   GameMoveAcceptedPayloadSchema,
@@ -136,6 +146,11 @@ export {
   type GameLandingPayload,
   type GameSyncPayload,
   type GameLeavePayload,
+  type SpectateListPayload,
+  type SpectateJoinPayload,
+  type SpectateLeavePayload,
+  type LiveGameEntry,
+  type SpectateGamesPayload,
   type MatchmakingFoundPayload,
   type GameStartedPayload,
   type GameMoveAcceptedPayload,

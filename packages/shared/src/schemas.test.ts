@@ -24,6 +24,10 @@ describe("socket contracts", () => {
     expect(SocketEvents.gameMove).toBe("game:move");
     expect(SocketEvents.gameMoveAccepted).toBe("game:move:accepted");
     expect(SocketEvents.gameLeave).toBe("game:leave");
+    expect(SocketEvents.spectateList).toBe("spectate:list");
+    expect(SocketEvents.spectateJoin).toBe("spectate:join");
+    expect(SocketEvents.spectateLeave).toBe("spectate:leave");
+    expect(SocketEvents.spectateGames).toBe("spectate:games");
   });
 
   it("validates a move payload without client identity", () => {
