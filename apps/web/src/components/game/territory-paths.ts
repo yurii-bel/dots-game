@@ -1,6 +1,7 @@
 import {
   buildHalfCellRingsForIndices,
   findClosedContours,
+  findClosedContoursAfterPerfectFill,
   findConnectedComponents,
   fromIndex,
   isInBounds,
@@ -15,14 +16,17 @@ export type TerritoryPath = {
   color: PlayerColor;
   /**
    * Closed rings in formal coords.
-   * - `wall`: capturer-chain centers (Task 5)
-   * - `cell-set`: half-cell perimeters (R1 fallback for wall-less §8.4)
+   * - `wall`: live capturer-chain centers (Task 5)
+   * - `wall-hyp`: perfect-fill capturer walls (draw-only §8.4 fallback)
+   * - `cell-set`: half-cell perimeters (last resort)
    * Further rings (cell-set only) are holes for even-odd fill.
    */
   rings: FormalPoint[][];
+  /** Interior cell indices — used for reveal opacity and nesting. */
+  interiorIndices: number[];
   /** Interior cell count — used to size-sort nested regions (draw small on top). */
   interiorCount: number;
-  source: "wall" | "cell-set";
+  source: "wall" | "wall-hyp" | "cell-set";
 };
 
 const KING_DELTAS = [
@@ -187,10 +191,22 @@ export function orderContourCycle(
   });
 }
 
+function ringsFromContour(
+  board: Board,
+  contourIndices: readonly number[],
+  interiorIndices: readonly number[],
+): FormalPoint[][] | null {
+  if (contourIndices.length < 3) return null;
+  const ordered = orderContourCycle(board, contourIndices, interiorIndices);
+  if (ordered.length < 3) return null;
+  return [ordered.map((index) => fromIndex(board, index))];
+}
+
 /**
- * Build territory polygons from `capturedBy` cell flags (R1 hybrid):
- * prefer Task 5 wall-center contours when a live capturer chain exists;
- * otherwise half-cell cell-set rings so §8.4 forfeits stay visible.
+ * Build territory polygons from `capturedBy` cell flags:
+ * 1. Prefer Task 5 wall-center contours when a live capturer chain exists.
+ * 2. Else perfect-fill wall contours (same fill as §8.4) for wall-less forfeits.
+ * 3. Half-cell cell-set rings only as last resort.
  *
  * Sorted ascending by interior size (P1 nesting — draw small on top).
  */
@@ -209,35 +225,65 @@ export function buildTerritoryPaths(board: WireBoard): TerritoryPath[] {
 
     const components = findConnectedComponents(engineBoard, interiors, 4);
     for (const component of components) {
-      const closed = findClosedContours(engineBoard, color, component.indices);
-      if (closed.indices.length >= 3) {
-        const ordered = orderContourCycle(
-          engineBoard,
-          closed.indices,
-          component.indices,
-        );
-        if (ordered.length >= 3) {
-          paths.push({
-            color,
-            interiorCount: component.indices.length,
-            source: "wall",
-            rings: [ordered.map((index) => fromIndex(engineBoard, index))],
-          });
-          continue;
-        }
+      const interiorIndices = [...component.indices];
+      const base = {
+        color,
+        interiorIndices,
+        interiorCount: interiorIndices.length,
+      } as const;
+
+      const live = findClosedContours(engineBoard, color, interiorIndices);
+      const liveRings = ringsFromContour(
+        engineBoard,
+        live.indices,
+        interiorIndices,
+      );
+      if (liveRings) {
+        paths.push({ ...base, source: "wall", rings: liveRings });
+        continue;
       }
 
-      const rings = buildHalfCellRingsForIndices(engineBoard, component.indices);
-      if (rings.length === 0) continue;
-      paths.push({
+      const hyp = findClosedContoursAfterPerfectFill(
+        engineBoard,
         color,
-        interiorCount: component.indices.length,
-        source: "cell-set",
-        rings,
-      });
+        interiorIndices,
+      );
+      const hypRings = ringsFromContour(
+        engineBoard,
+        hyp.indices,
+        interiorIndices,
+      );
+      if (hypRings) {
+        paths.push({ ...base, source: "wall-hyp", rings: hypRings });
+        continue;
+      }
+
+      const rings = buildHalfCellRingsForIndices(engineBoard, interiorIndices);
+      if (rings.length === 0) continue;
+      paths.push({ ...base, source: "cell-set", rings });
     }
   }
 
   paths.sort((a, b) => a.interiorCount - b.interiorCount);
   return paths;
+}
+
+/**
+ * Opacity for a territory path during landing reveal.
+ * Returns null when the path has no revealing interiors (settled elsewhere).
+ * Uses max opacity among revealing cells so the whole loop fades as one shape.
+ */
+export function territoryPathRevealOpacity(
+  path: Pick<TerritoryPath, "interiorIndices">,
+  captureReveal: ReadonlyMap<number, number>,
+): number | null {
+  let max = 0;
+  let any = false;
+  for (const index of path.interiorIndices) {
+    const opacity = captureReveal.get(index);
+    if (opacity === undefined) continue;
+    any = true;
+    if (opacity > max) max = opacity;
+  }
+  return any ? max : null;
 }

@@ -25,7 +25,8 @@ type GameBoardProps = {
   onPlace: (x: number, y: number) => void;
   /**
    * When true (Declare grounding finished), stagger-fade newly captured
-   * §8.4 cells on this canvas. Engine state is already final.
+   * §8.4 territories on this canvas (same path builder as settled draws).
+   * Engine state is already final.
    */
   animateLandingReveal?: boolean;
   /** Stable key so we animate once per finished landing game. */
