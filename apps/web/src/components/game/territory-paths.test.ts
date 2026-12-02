@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { WireBoard, WireCell } from "@dots/shared";
-import { buildTerritoryPaths, orderContourCycle } from "./territory-paths";
+import {
+  buildTerritoryPaths,
+  orderContourCycle,
+  territoryPathRevealOpacity,
+} from "./territory-paths";
 
 function emptyCell(): WireCell {
   return { color: null, disabled: false, capturedBy: null };
@@ -52,7 +56,7 @@ function loneLandingCapture(): WireBoard {
   return { width, height, cells };
 }
 
-describe("buildTerritoryPaths (R1 hybrid)", () => {
+describe("buildTerritoryPaths (wall / wall-hyp / cell-set)", () => {
   it("returns empty when board has no cells", () => {
     expect(
       buildTerritoryPaths({ width: 39, height: 32, cells: [] }),
@@ -67,6 +71,7 @@ describe("buildTerritoryPaths (R1 hybrid)", () => {
     expect(paths[0]!.source).toBe("wall");
     expect(paths[0]!.rings).toHaveLength(1);
     expect(paths[0]!.rings[0]!.length).toBeGreaterThanOrEqual(4);
+    expect(paths[0]!.interiorIndices).toHaveLength(1);
     // Wall vertices are integer formal intersections (chain centers).
     for (const p of paths[0]!.rings[0]!) {
       expect(Number.isInteger(p.x)).toBe(true);
@@ -74,18 +79,22 @@ describe("buildTerritoryPaths (R1 hybrid)", () => {
     }
   });
 
-  it("falls back to half-cell cell-set rings for wall-less §8.4 captures", () => {
+  it("uses perfect-fill wall-hyp contours for wall-less §8.4 captures", () => {
     const paths = buildTerritoryPaths(loneLandingCapture());
     expect(paths).toHaveLength(1);
     expect(paths[0]!.color).toBe("red");
     expect(paths[0]!.interiorCount).toBe(1);
-    expect(paths[0]!.source).toBe("cell-set");
+    expect(paths[0]!.source).toBe("wall-hyp");
     expect(paths[0]!.rings).toHaveLength(1);
-    expect(paths[0]!.rings[0]!).toHaveLength(4);
+    expect(paths[0]!.rings[0]!.length).toBeGreaterThanOrEqual(3);
+    // Integer formal points (may include empty ghost filler vertices).
+    for (const p of paths[0]!.rings[0]!) {
+      expect(Number.isInteger(p.x)).toBe(true);
+      expect(Number.isInteger(p.y)).toBe(true);
+    }
+    // Not the old half-cell square.
     const keys = new Set(paths[0]!.rings[0]!.map((p) => `${p.x},${p.y}`));
-    expect(keys).toEqual(
-      new Set(["2.5,2.5", "3.5,2.5", "3.5,3.5", "2.5,3.5"]),
-    );
+    expect(keys.has("2.5,2.5")).toBe(false);
   });
 
   it("size-sorts nested / multiple regions ascending (P1)", () => {
@@ -138,6 +147,30 @@ describe("buildTerritoryPaths (R1 hybrid)", () => {
     }
     expect(paths[0]!.interiorCount).toBe(1);
     expect(paths.every((p) => p.source === "wall")).toBe(true);
+  });
+});
+
+describe("territoryPathRevealOpacity", () => {
+  it("returns null when no interiors are revealing", () => {
+    expect(
+      territoryPathRevealOpacity(
+        { interiorIndices: [1, 2, 3] },
+        new Map([[9, 0.5]]),
+      ),
+    ).toBeNull();
+  });
+
+  it("uses max opacity among revealing interiors (preview ≡ path)", () => {
+    expect(
+      territoryPathRevealOpacity(
+        { interiorIndices: [1, 2, 3] },
+        new Map([
+          [1, 0.2],
+          [3, 0.8],
+          [9, 1],
+        ]),
+      ),
+    ).toBe(0.8);
   });
 });
 

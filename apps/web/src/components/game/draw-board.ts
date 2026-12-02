@@ -1,7 +1,9 @@
-import { buildHalfCellRingsForIndices } from "@dots/game-engine";
 import type { PlayerColor, WireBoard, WireCell } from "@dots/shared";
 import { computeLayout, formalToCanvas, type BoardLayout } from "./board-geometry";
-import { buildTerritoryPaths } from "./territory-paths";
+import {
+  buildTerritoryPaths,
+  territoryPathRevealOpacity,
+} from "./territory-paths";
 
 const COLORS = {
   /** Near-white board; light grey grid only (no major-line emphasis). */
@@ -137,8 +139,8 @@ export type DrawOptions = {
   dpr: number;
   /**
    * Client-only Declare-grounding reveal: opacity 0…1 for newly captured cells.
-   * Settled territories draw at full opacity; these cells fade in as half-cell
-   * fills on the same canvas (no camera/layout change).
+   * Settled territories draw at full opacity; revealing components fade in via
+   * the same territory path builder (wall / wall-hyp / cell-set last resort).
    */
   captureReveal?: ReadonlyMap<number, number> | null;
 };
@@ -208,7 +210,10 @@ function drawTerritoryRegions(
   }
 }
 
-/** Per-cell half-cell fills for staggered §8.4 forfeit reveal. */
+/**
+ * Fade §8.4 forfeit territories using the same path builder as settled draws
+ * (preview ≡ commit). Opacity = max of revealing cells in each path.
+ */
 function drawRevealingCaptures(
   ctx: CanvasRenderingContext2D,
   board: WireBoard,
@@ -216,32 +221,30 @@ function drawRevealingCaptures(
   cell: number,
   captureReveal: ReadonlyMap<number, number>,
 ): void {
+  const territories = buildTerritoryPaths(board);
   const strokeW = territoryStrokeWidth(cell);
-  const geom = { width: board.width, height: board.height };
 
-  for (const [index, opacity] of captureReveal) {
-    if (opacity <= 0) continue;
-    const owner = board.cells[index]?.capturedBy;
-    if (!owner) continue;
-    const rings = buildHalfCellRingsForIndices(geom, [index]);
-    if (rings.length === 0) continue;
+  for (const region of territories) {
+    const opacity = territoryPathRevealOpacity(region, captureReveal);
+    if (opacity === null || opacity <= 0) continue;
+    if (region.rings.length === 0) continue;
 
     ctx.save();
     ctx.globalAlpha = opacity;
     ctx.beginPath();
-    for (const ring of rings) {
+    for (const ring of region.rings) {
       if (ring.length < 3) continue;
       strokeRing(ctx, layout, board, ring);
     }
     ctx.fillStyle =
-      owner === "blue" ? COLORS.blueTerritory : COLORS.redTerritory;
+      region.color === "blue" ? COLORS.blueTerritory : COLORS.redTerritory;
     ctx.fill("evenodd");
 
-    for (const ring of rings) {
+    for (const ring of region.rings) {
       if (ring.length < 3) continue;
       ctx.beginPath();
       strokeRing(ctx, layout, board, ring);
-      ctx.strokeStyle = owner === "blue" ? COLORS.blue : COLORS.red;
+      ctx.strokeStyle = region.color === "blue" ? COLORS.blue : COLORS.red;
       ctx.lineWidth = strokeW;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -298,7 +301,7 @@ export function drawBoard(
   // Tensu-style axis labels: X 1…width bottom, Y 1…height left (Y-up)
   drawAxisLabels(ctx, board, layout);
 
-  // Captured territories — R1 hybrid; optional staggered reveal for new §8.4 fills
+  // Captured territories — wall / wall-hyp / cell-set; staggered reveal for §8.4
   if (board.cells.length > 0) {
     const revealing =
       captureReveal && captureReveal.size > 0

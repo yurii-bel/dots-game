@@ -1,7 +1,15 @@
 import { cloneBoard } from "../board/create-board";
 import { classicOpponent } from "../rules/classic/index";
-import type { Board, EnclosedRegion, PlayerColor } from "../types";
-import { findExteriorMask } from "./find-enclosed-regions";
+import type {
+  Board,
+  ClosedContour,
+  EnclosedRegion,
+  PlayerColor,
+} from "../types";
+import {
+  findClosedContours,
+  findExteriorMask,
+} from "./find-enclosed-regions";
 import { findValidCaptures } from "./validate-enclosure";
 import { resolveCapture } from "./resolve-capture";
 import { isActiveWall } from "./neighbors";
@@ -69,7 +77,11 @@ export function findSurroundableIndices(board: Board, color: PlayerColor): numbe
   return surroundable;
 }
 
-function withEmptiesFilled(board: Board, filler: PlayerColor): Board {
+/**
+ * Perfect-fill empty playable intersections with `filler` (same predicate as §8.4).
+ * Does not mutate `board`. Used by landing detection and draw-only contour helpers.
+ */
+export function withEmptiesFilled(board: Board, filler: PlayerColor): Board {
   const next = cloneBoard(board);
   for (let i = 0; i < next.cells.length; i++) {
     const cell = next.cells[i]!;
@@ -78,4 +90,19 @@ function withEmptiesFilled(board: Board, filler: PlayerColor): Board {
     }
   }
   return next;
+}
+
+/**
+ * Draw-only: perfect-fill empties with `filler`, then closed contour of active
+ * `filler` walls around `interior`. Same fill as §8.4 — does **not** re-award
+ * captures or mutate `board`. Empty contour vertices (synthetic fillers) are
+ * expected for wall-less forfeits.
+ */
+export function findClosedContoursAfterPerfectFill(
+  board: Board,
+  filler: PlayerColor,
+  interior: readonly number[],
+): ClosedContour {
+  const hyp = withEmptiesFilled(board, filler);
+  return findClosedContours(hyp, filler, interior);
 }

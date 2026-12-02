@@ -70,7 +70,7 @@ findConnectedComponents → findEnclosedRegions / findClosedContours
 
 Landing: `findLandingCaptures` → `resolveLandingCaptures` → `recalculateScore` → §8.6 winner.
 
-Geometry-only (no rules): `buildCapturedTerritoryContours` / `buildHalfCellRingsForIndices` — half-cell perimeters from `capturedBy` for web R1 hybrid fallback when live capturer walls are missing after §8.4.
+Geometry-only (no rules): `findClosedContoursAfterPerfectFill` / `withEmptiesFilled` — draw-only perfect-fill wall contours for wall-less §8.4 forfeits; `buildCapturedTerritoryContours` / `buildHalfCellRingsForIndices` — half-cell perimeters as last-resort fallback.
 
 ## Layout
 

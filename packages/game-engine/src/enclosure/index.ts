@@ -17,6 +17,8 @@ export {
   resolveLandingCaptures,
   findGroundedIndices,
   findSurroundableIndices,
+  withEmptiesFilled,
+  findClosedContoursAfterPerfectFill,
 } from "./landing";
 export {
   buildCapturedTerritoryContours,

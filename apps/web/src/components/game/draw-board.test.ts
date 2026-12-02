@@ -10,6 +10,7 @@ import {
   isCellPlayable,
   territoryStrokeWidth,
 } from "./draw-board";
+import { buildTerritoryPaths } from "./territory-paths";
 
 function cell(
   partial: Partial<WireCell> = {},
@@ -96,5 +97,33 @@ describe("boardWithoutRevealingCaptures", () => {
     expect(settled.cells[1]?.disabled).toBe(true);
     expect(settled.cells[1]?.color).toBe("blue");
     expect(settled.cells[2]?.capturedBy).toBe("blue");
+  });
+});
+
+describe("landing reveal geometry (preview ≡ commit)", () => {
+  it("wall-less §8.4 forfeit uses wall-hyp paths, not half-cell squares", () => {
+    const width = 5;
+    const height = 5;
+    const cells: WireCell[] = Array.from({ length: width * height }, () =>
+      cell(),
+    );
+    const interior = (3 - 1) * width + (3 - 1);
+    cells[interior] = cell({
+      color: "blue",
+      disabled: true,
+      capturedBy: "red",
+    });
+    const board: WireBoard = { width, height, cells };
+
+    const settled = boardWithoutRevealingCaptures(board, new Set([interior]));
+    expect(buildTerritoryPaths(settled)).toEqual([]);
+
+    const revealing = buildTerritoryPaths(board);
+    expect(revealing).toHaveLength(1);
+    expect(revealing[0]!.source).toBe("wall-hyp");
+    for (const p of revealing[0]!.rings[0]!) {
+      expect(Number.isInteger(p.x)).toBe(true);
+      expect(Number.isInteger(p.y)).toBe(true);
+    }
   });
 });

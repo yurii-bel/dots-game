@@ -86,6 +86,8 @@ export {
   resolveLandingCaptures,
   findGroundedIndices,
   findSurroundableIndices,
+  withEmptiesFilled,
+  findClosedContoursAfterPerfectFill,
   buildCapturedTerritoryContours,
   buildHalfCellRingsForIndices,
 } from "./enclosure/index";
