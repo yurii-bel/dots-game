@@ -16,15 +16,14 @@ import {
   leaveGame,
   useGameSocket,
 } from "@/hooks/use-game-socket";
-import {
-  loadActiveGame,
-  type ActiveGameSession,
-} from "@/lib/player-id";
+import { loadActiveGame, type ActiveGameSession } from "@/lib/player-id";
 import { getSocketUrl } from "@/lib/socket";
 import { useGameStore, type ConnectionStatus } from "@/stores/game-store";
 import { cn } from "@/lib/utils";
 
-function socketTone(connection: ConnectionStatus): "ok" | "busy" | "bad" | "idle" {
+function socketTone(
+  connection: ConnectionStatus,
+): "ok" | "busy" | "bad" | "idle" {
   switch (connection) {
     case "connected":
     case "playing":
@@ -78,7 +77,9 @@ export function Lobby() {
   );
   const userId = useGameStore((s) => s.userId);
   const [joinCode, setJoinCode] = useState("");
-  const [savedSession, setSavedSession] = useState<ActiveGameSession | null>(null);
+  const [savedSession, setSavedSession] = useState<ActiveGameSession | null>(
+    null,
+  );
   const [titlePulse, setTitlePulse] = useState(false);
 
   useEffect(() => {
@@ -116,7 +117,9 @@ export function Lobby() {
 
   const hasResume = Boolean(savedSession?.gameId) && !gameId;
   const busy =
-    connection === "matchmaking" || connection === "waiting" || connection === "playing";
+    connection === "matchmaking" ||
+    connection === "waiting" ||
+    connection === "playing";
   const tone = socketTone(connection);
   const statusText = `${socketLabel(connection)} · ${getSocketUrl()}`;
   const placementGamesLeft =
@@ -133,7 +136,7 @@ export function Lobby() {
             {APP_NAME}
           </h1>
           <p className="mt-3 max-w-[18rem] text-sm leading-relaxed text-muted-foreground">
-            Classic Спортивные точки — find a match or open a private room.
+            Classic Dots Game — find a match or open a private room.
           </p>
         </header>
 
@@ -236,9 +239,15 @@ export function Lobby() {
             <div className="flex flex-col gap-3">
               <div className="flex h-11 items-center justify-center gap-2.5 rounded-md border border-border/80 bg-secondary/40">
                 <DualDotSpinner label="Finding match" />
-                <span className="text-sm text-muted-foreground">Finding match…</span>
+                <span className="text-sm text-muted-foreground">
+                  Finding match…
+                </span>
               </div>
-              <Button type="button" variant="outline" onClick={() => cancelMatchmaking()}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => cancelMatchmaking()}
+              >
                 Cancel
               </Button>
             </div>
@@ -286,8 +295,9 @@ export function Lobby() {
 
         {roomCode && connection === "waiting" ? (
           <p className="text-center text-sm text-muted-foreground">
-            Room ready — code <strong className="text-foreground">{roomCode}</strong>.
-            Waiting for opponent…
+            Room ready — code{" "}
+            <strong className="text-foreground">{roomCode}</strong>. Waiting for
+            opponent…
           </p>
         ) : null}
 
@@ -336,7 +346,9 @@ export function Lobby() {
               )}
               aria-hidden
             />
-            <span className="sr-only sm:not-sr-only sm:inline">{socketLabel(connection)}</span>
+            <span className="sr-only sm:not-sr-only sm:inline">
+              {socketLabel(connection)}
+            </span>
           </button>
           <span
             role="tooltip"
