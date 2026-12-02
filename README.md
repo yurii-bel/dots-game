@@ -119,6 +119,8 @@ Browser B ──┼── Socket.IO ── @dots/server ── in-memory rooms
 
 **Ranking (Classical):** Elo in `@dots/shared`; Find-match games update `Rating` / `RankedResult`. Lobby chip shows permanent title letter + Elo from `/api/me`. Public board at `/leaderboard` (after 5 ranked games; hide after 365d inactive). FAQ at `/faq`.
 
+**Live spectate:** Signed-in Lobby **Live games** → `/live` lists the top 3 active ranked public matches by max Classical rating. **Watch** opens a read-only board (`spectate:join`); spectators never emit moves. Private rooms are excluded.
+
 **Socket contract** (see `@dots/shared` `SocketEvents`):
 
 - Client → server: `matchmaking:join/cancel`, `game:create/join/move/resign/sync` (no client identity claims)

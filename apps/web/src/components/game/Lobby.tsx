@@ -273,6 +273,10 @@ export function Lobby() {
             Create private room
           </Button>
 
+          <Button type="button" variant="outline" className="w-full" asChild>
+            <Link href="/live">Live games</Link>
+          </Button>
+
           <div className="flex gap-2">
             <input
               className="min-w-0 flex-1 rounded-md border border-input bg-background/80 px-3 py-2 text-sm tracking-wider placeholder:tracking-normal"

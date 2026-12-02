@@ -9,12 +9,23 @@ import {
   GameSyncPayloadSchema,
   MatchmakingCancelPayloadSchema,
   MatchmakingJoinPayloadSchema,
+  SpectateJoinPayloadSchema,
+  SpectateLeavePayloadSchema,
+  SpectateListPayloadSchema,
   SocketEvents,
+  RATING_START,
   type GameCreateAck,
   type ServerErrorPayload,
   type WireGameState,
 } from "@dots/shared";
 import { matchmakingQueue } from "../matchmaking/queue.js";
+import { liveRankedIndex } from "../game/live-index.js";
+import { classicalRatingsForUsers } from "../game/live-ratings.js";
+import {
+  joinSpectatorRoom,
+  leaveSpectatorRoom,
+  spectatorRoomName,
+} from "../game/spectate.js";
 import { rooms, timingFields, type ActiveGame } from "../game/rooms.js";
 import type { SocketAuthUser } from "../auth/socket-user.js";
 
@@ -34,6 +45,51 @@ function joinSocketRoom(socket: Socket, gameId: string): void {
 
 function authUser(socket: Socket): SocketAuthUser {
   return (socket as AuthedSocket).data.user;
+}
+
+/** Index a ranked public match for Live spectate (no-op for private rooms). */
+async function indexRankedLiveGame(game: ActiveGame): Promise<void> {
+  if (game.mode !== "matchmaking") return;
+  const blue = game.seats.blue;
+  const red = game.seats.red;
+  if (!blue || !red) return;
+
+  const ratings = await classicalRatingsForUsers([blue.userId, red.userId]);
+  liveRankedIndex.upsert({
+    gameId: game.id,
+    blue: {
+      userId: blue.userId,
+      nickname: blue.nickname,
+      rating: ratings.get(blue.userId) ?? RATING_START,
+    },
+    red: {
+      userId: red.userId,
+      nickname: red.nickname,
+      rating: ratings.get(red.userId) ?? RATING_START,
+    },
+  });
+}
+
+function unindexLiveGame(gameId: string): void {
+  liveRankedIndex.remove(gameId);
+}
+
+function emitSpectateGames(socket: Socket): void {
+  socket.emit(SocketEvents.spectateGames, { games: liveRankedIndex.top() });
+}
+
+/** Fan-out authoritative state + timing to read-only spectators. */
+function emitStateToSpectators(
+  io: Server,
+  game: ActiveGame,
+  state: WireGameState,
+): void {
+  const timing = timingFields(game);
+  io.to(spectatorRoomName(game.id)).emit(SocketEvents.gameState, {
+    state,
+    yourColor: null,
+    ...timing,
+  });
 }
 
 /** All connected sockets whose handshake resolved to this Prisma userId. */
@@ -67,13 +123,16 @@ function resolveSeatTargets(
 function broadcastFinished(io: Server, game: ActiveGame): void {
   const state = rooms.wire(game);
   if (!state || !game.finishedReason) return;
-  io.to(roomName(game.id)).emit(SocketEvents.gameFinished, {
+  unindexLiveGame(game.id);
+  const payload = {
     gameId: game.id,
     reason: game.finishedReason,
     winner: game.winner,
     state,
     ...timingFields(game),
-  });
+  };
+  io.to(roomName(game.id)).emit(SocketEvents.gameFinished, payload);
+  io.to(spectatorRoomName(game.id)).emit(SocketEvents.gameFinished, payload);
 }
 
 function emitStartedToSeats(io: Server, game: ActiveGame, state: WireGameState): void {
@@ -117,6 +176,7 @@ export function startClockTicker(io: Server): () => void {
           ...timing,
         });
       }
+      emitStateToSpectators(io, game, state);
     }
   }, CLOCK_TICK_MS);
   return () => clearInterval(id);
@@ -197,7 +257,8 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
           socketId: redSocketId,
         },
       })
-      .then((game) => {
+      .then(async (game) => {
+        await indexRankedLiveGame(game);
         const state = rooms.wire(game)!;
         const timing = timingFields(game);
         for (const color of ["blue", "red"] as const) {
@@ -455,6 +516,7 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
     void socket.leave(roomName(parsed.data.gameId));
 
     if (result.kind === "destroyed") {
+      unindexLiveGame(result.gameId);
       return;
     }
 
@@ -519,6 +581,10 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
 
     // Broadcast accepted move + authoritative state to the Socket.IO room.
     io.to(roomName(result.game.id)).emit(SocketEvents.gameMoveAccepted, result.payload);
+    io.to(spectatorRoomName(result.game.id)).emit(
+      SocketEvents.gameMoveAccepted,
+      result.payload,
+    );
     const timing = timingFields(result.game);
     for (const color of ["blue", "red"] as const) {
       const s = result.game.seats[color];
@@ -530,6 +596,7 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
         ...timing,
       });
     }
+    emitStateToSpectators(io, result.game, result.payload.state);
 
     if (result.game.status === "finished") {
       broadcastFinished(io, result.game);
@@ -596,7 +663,99 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
     broadcastFinished(io, game);
   });
 
+  socket.on(SocketEvents.spectateList, (raw: unknown) => {
+    const parsed = SpectateListPayloadSchema.safeParse(raw ?? {});
+    if (!parsed.success) {
+      emitError(socket, { code: "INVALID_PAYLOAD", message: "Invalid spectate:list" });
+      return;
+    }
+    // Auth is already required by the Socket.IO handshake middleware.
+    emitSpectateGames(socket);
+  });
+
+  socket.on(SocketEvents.spectateJoin, (raw: unknown) => {
+    const parsed = SpectateJoinPayloadSchema.safeParse(raw);
+    if (!parsed.success) {
+      emitError(socket, { code: "INVALID_PAYLOAD", message: "Invalid spectate:join" });
+      return;
+    }
+
+    const user = authUser(socket);
+    const game = rooms.get(parsed.data.gameId);
+    if (!game || game.mode !== "matchmaking") {
+      emitError(socket, {
+        code: "GAME_NOT_FOUND",
+        message: "Live game not found",
+        gameId: parsed.data.gameId,
+      });
+      return;
+    }
+
+    // Seated players use game:sync / play path — not spectate.
+    if (rooms.colorOfUser(game, user.userId)) {
+      emitError(socket, {
+        code: "ALREADY_IN_GAME",
+        message: "You are a player in this game",
+        gameId: game.id,
+      });
+      return;
+    }
+
+    if (game.status === "waiting" || !game.engine) {
+      emitError(socket, {
+        code: "GAME_NOT_IN_PROGRESS",
+        message: "Game is not in progress",
+        gameId: game.id,
+      });
+      return;
+    }
+
+    // Drop any prior spectate room on this socket.
+    leaveSpectatorRoom(socket);
+    joinSpectatorRoom(socket, game.id);
+
+    const state = rooms.wire(game);
+    if (!state) {
+      emitError(socket, {
+        code: "GAME_NOT_FOUND",
+        message: "Live game not found",
+        gameId: game.id,
+      });
+      return;
+    }
+
+    const timing = timingFields(game);
+    socket.emit(SocketEvents.gameState, {
+      state,
+      yourColor: null,
+      ...timing,
+    });
+
+    if (game.status === "finished" && game.finishedReason) {
+      // Still allow late joiners to see the final board once.
+      socket.emit(SocketEvents.gameFinished, {
+        gameId: game.id,
+        reason: game.finishedReason,
+        winner: game.winner,
+        state,
+        ...timing,
+      });
+    }
+  });
+
+  socket.on(SocketEvents.spectateLeave, (raw: unknown) => {
+    const parsed = SpectateLeavePayloadSchema.safeParse(raw);
+    if (!parsed.success) {
+      emitError(socket, { code: "INVALID_PAYLOAD", message: "Invalid spectate:leave" });
+      return;
+    }
+    leaveSpectatorRoom(socket, parsed.data.gameId);
+  });
+
   socket.on("disconnect", () => {
+    // Spectators never hold seats — only clear their watch room binding.
+    leaveSpectatorRoom(socket);
+
     // Keep the queue seat; only clear this socket binding so a later opponent
     // can still pair and so reconnect can refresh the same userId seat.
     matchmakingQueue.clearSocket(socket.id);

@@ -93,6 +93,9 @@ export const SocketEvents = {
   gameLanding: "game:landing",
   gameLeave: "game:leave",
   gameSync: "game:sync",
+  spectateList: "spectate:list",
+  spectateJoin: "spectate:join",
+  spectateLeave: "spectate:leave",
   // Server → client
   matchmakingFound: "matchmaking:found",
   gameStarted: "game:started",
@@ -102,6 +105,7 @@ export const SocketEvents = {
   gameOpponentDisconnected: "game:opponent:disconnected",
   gameOpponentReconnected: "game:opponent:reconnected",
   gameFinished: "game:finished",
+  spectateGames: "spectate:games",
   serverError: "server:error",
 } as const;
 
@@ -158,7 +162,44 @@ export const GameLeavePayloadSchema = z.object({
 });
 export type GameLeavePayload = z.infer<typeof GameLeavePayloadSchema>;
 
+/** Request the current top live ranked public games. */
+export const SpectateListPayloadSchema = z.object({}).strict();
+export type SpectateListPayload = z.infer<typeof SpectateListPayloadSchema>;
+
+/** Join a ranked public game as a read-only spectator. */
+export const SpectateJoinPayloadSchema = z.object({
+  gameId: z.string().min(1),
+});
+export type SpectateJoinPayload = z.infer<typeof SpectateJoinPayloadSchema>;
+
+/** Leave a spectate room. */
+export const SpectateLeavePayloadSchema = z.object({
+  gameId: z.string().min(1),
+});
+export type SpectateLeavePayload = z.infer<typeof SpectateLeavePayloadSchema>;
+
 // --- Server → client payloads ---
+
+/** One row on the Live games list (ranked public 1v1 only). */
+export const LiveGameEntrySchema = z.object({
+  gameId: z.string().min(1),
+  blue: z.object({
+    nickname: z.string().min(1),
+    rating: z.number().int(),
+  }),
+  red: z.object({
+    nickname: z.string().min(1),
+    rating: z.number().int(),
+  }),
+  /** max(blue.rating, red.rating) — sort key for the Live list. */
+  sortKey: z.number().int(),
+});
+export type LiveGameEntry = z.infer<typeof LiveGameEntrySchema>;
+
+export const SpectateGamesPayloadSchema = z.object({
+  games: z.array(LiveGameEntrySchema),
+});
+export type SpectateGamesPayload = z.infer<typeof SpectateGamesPayloadSchema>;
 
 /** Server wall-clock ms epoch + Option B clocks; omitted while waiting. */
 export const GameTimingFieldsSchema = z.object({

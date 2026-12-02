@@ -281,4 +281,25 @@ describe("GameRoomRegistry", () => {
     expect(game.seats.blue?.connected).toBe(true);
     expect(game.status).toBe("in_progress");
   });
+
+  it("rejects moves from non-seat playerIds (spectators cannot place)", async () => {
+    const game = await registry.createMatchmakingGame({
+      blue: seatInput("spec-b"),
+      red: seatInput("spec-r"),
+    });
+    const spectatorPlayerId = randomUUID();
+    const result = registry.applyPlayerMove({
+      gameId: game.id,
+      playerId: spectatorPlayerId,
+      x: 1,
+      y: 1,
+      expectedVersion: 0,
+      requestId: randomUUID(),
+    });
+    expect(result.kind).toBe("rejected");
+    if (result.kind === "rejected") {
+      expect(result.payload.code).toBe("NOT_IN_GAME");
+    }
+    expect(game.engine?.moveNumber).toBe(0);
+  });
 });
